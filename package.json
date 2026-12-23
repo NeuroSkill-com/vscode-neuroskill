@@ -269,11 +269,12 @@
     "package:readme": "node scripts/build-marketplace-readme.mjs",
     "package": "npx @vscode/vsce package --no-dependencies && node scripts/restore-local-readme.mjs",
     "package:marketplace": "npm run package:readme && npx @vscode/vsce package --no-dependencies --readme-path .marketplace.readme.md --baseImagesUrl '' && rm -f .marketplace.readme.md",
-    "screenshots": "cd ../.. && npx playwright test --config=extensions/vscode/scripts/playwright.config.ts",
+    "screenshots": "playwright test --config=scripts/playwright.config.ts",
     "test": "node out/test/runTest.js",
     "pretest": "npm run build"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/glob": "^8.1.0",
     "@types/mocha": "^10.0.10",
     "@types/node": "^25.6.0",

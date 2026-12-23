@@ -4,6 +4,25 @@ All notable changes to the NeuroSkill VS Code extension are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- `npm run screenshots` works in this repo: it no longer assumes the old monorepo layout, and `@playwright/test` is a declared dev dependency.
+- README: how to run the daemon for local development (the NeuroSkill app's daemon listens on 18444).
+
+### Changed
+- TypeScript 6 (`tsconfig.json` lists the `@types` packages explicitly); `serialize-javascript` pinned to a patched version via `overrides`.
+
+## [0.0.6] — 2026-04-28
+
+### Changed
+- README images use absolute GitHub URLs so they render on the Marketplace and Open VSX.
+
+## [0.0.2]–[0.0.5] — 2026-04-28
+
+### Changed
+- Release packaging only: the Marketplace build uses `package:marketplace` and the local README is kept out of the `.vsix`. No extension changes.
+
 ## [0.0.1] — 2026-04-28
 
 Initial public release.

@@ -1,8 +1,9 @@
 import { defineConfig } from "@playwright/test";
 
+// Renders media/preview/*.html into media/screenshots/ (`npm run screenshots`).
 export default defineConfig({
-  testDir: "../../../src/tests",
-  testMatch: "vscode-sidebar-screenshots.spec.ts",
+  testDir: ".",
+  testMatch: "screenshots.spec.ts",
   timeout: 30000,
   retries: 0,
   use: {
@@ -10,6 +11,6 @@ export default defineConfig({
     screenshot: "off",
     video: "off",
   },
-  outputDir: "../../../test-results/vscode-screenshots",
+  outputDir: "../test-results/screenshots",
   reporter: [["list"]],
 });

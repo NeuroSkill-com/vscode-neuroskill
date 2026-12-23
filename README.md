@@ -361,9 +361,9 @@ npm run package       # produces neuroskill-<version>.vsix
 npm run screenshots   # regenerate the README screenshots from media/preview/*.html
 ```
 
-Run the [NeuroSkill daemon](https://github.com/NeuroSkill-com/skill) on port 18445 (`npm run tauri dev` from the parent monorepo) and the extension will autodiscover it.
+Run the [NeuroSkill app](https://github.com/NeuroSkill-com/skill) (`scripts/cli.sh dev` in a clone of that repo, or the installed app); its daemon listens on port 18444 and the extension will autodiscover it. To test against a second daemon, start it with `SKILL_DAEMON_ADDR=127.0.0.1:18445`.
 
-The screenshot script uses Playwright (already installed at the workspace root) to render the static stubs in `media/preview/` — no daemon required. Edit those files and re-run `npm run screenshots` to refresh.
+The screenshot script uses Playwright to render the static stubs in `media/preview/`, no daemon required (first time: `npx playwright install chromium`). Edit those files and re-run `npm run screenshots` to refresh.
 
 ## Releasing
 
