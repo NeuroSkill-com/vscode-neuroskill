@@ -1,6 +1,8 @@
 import * as assert from "assert";
 import { FlowShield } from "../../flow-shield";
 import { TaskRouter } from "../../task-router";
+import { EventCollector } from "../../events";
+import { getConfig } from "../../config";
 
 suite("Flow Shield", () => {
   let shield: FlowShield;
@@ -132,5 +134,24 @@ suite("Sidebar Provider", () => {
     provider.recordCommit("fix: auth bug", 82, "human");
     provider.recordCommit("chore: update deps", 45, "ai");
     assert.ok(true);
+  });
+});
+
+suite("Event queue", () => {
+  test("Events that could not be sent are kept ahead of newer ones", () => {
+    const collector = new EventCollector(getConfig());
+    collector.requeue([{ type: "save", path: "/a" }, { type: "save", path: "/b" }]);
+    const drained = collector.drain();
+    assert.deepStrictEqual(drained.map((e) => e.path), ["/a", "/b"]);
+    assert.strictEqual(collector.drain().length, 0);
+  });
+
+  test("While the app is unreachable only the newest 5,000 are kept", () => {
+    const collector = new EventCollector(getConfig());
+    const many = Array.from({ length: 6_000 }, (_, i) => ({ type: "save", path: `/f${i}` }));
+    collector.requeue(many);
+    const drained = collector.drain();
+    assert.strictEqual(drained.length, 5_000);
+    assert.strictEqual(drained[0].path, "/f1000");
   });
 });

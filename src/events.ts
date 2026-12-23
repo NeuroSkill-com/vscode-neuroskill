@@ -72,6 +72,9 @@ export interface VscodeEvent {
 export type OnCommitCallback = (message: string) => void;
 
 /** Manages VS Code event listeners and produces VscodeEvent objects. */
+/** Events kept for the app while it is unreachable (newest win). */
+const MAX_QUEUED = 5_000;
+
 export class EventCollector implements vscode.Disposable {
   private disposables: vscode.Disposable[] = [];
   private queue: VscodeEvent[] = [];
@@ -127,7 +130,7 @@ export class EventCollector implements vscode.Disposable {
   private push(event: VscodeEvent): void {
     if (this._pauseState?.isPaused()) return;
     if (this.isExcluded(event.path)) return;
-    this.push(event);
+    this.queue.push(event);
   }
 
   /** Start listening to VS Code events. */
@@ -762,6 +765,12 @@ export class EventCollector implements vscode.Disposable {
       }
       this.pendingEdits.clear();
     }, 500);
+  }
+
+  /** Put back events that could not be sent, ahead of newer ones. While the
+   *  app is unreachable the queue keeps only the newest MAX_QUEUED. */
+  requeue(events: VscodeEvent[]): void {
+    this.queue = [...events, ...this.queue].slice(-MAX_QUEUED);
   }
 
   /** Drain all queued events. */

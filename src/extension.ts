@@ -1,8 +1,6 @@
-import * as fs from "fs";
-import * as path from "path";
-import * as os from "os";
 import * as vscode from "vscode";
-import { getConfig, getDaemonUrl, discoverDaemonPort, resetDiscoveredPort, type Config } from "./config";
+import { readAuthToken, tokenPath } from "./auth";
+import { getConfig, getDaemonUrl, discoverDaemonPort, type Config } from "./config";
 import { EventCollector, type VscodeEvent } from "./events";
 import { BrainMonitor } from "./brain";
 import { DaemonClient } from "./daemon-client";
@@ -20,8 +18,17 @@ let flushTimer: NodeJS.Timeout | undefined;
 let connectionItem: vscode.StatusBarItem | undefined;
 let brainMonitor: BrainMonitor | undefined;
 let cachedToken: string | undefined;
-let connected = false;
+/** The app answered; it is not running; or it refused our token. */
+type Connection = "connected" | "disconnected" | "unauthorized";
+let connection: Connection = "disconnected";
 let eventsSent = 0;
+
+function setConnection(next: Connection): void {
+  if (next === connection) return;
+  if (next === "unauthorized") log.warn(tr("output.tokenRejected", tokenPath()));
+  connection = next;
+  updateConnectionStatus();
+}
 
 // Feature instances
 let daemonClient: DaemonClient | undefined;
@@ -31,32 +38,17 @@ let codeLensProvider: FocusCodeLensProvider | undefined;
 let pauseState: PauseState | undefined;
 let validation: ValidationManager | undefined;
 
-/** Read the daemon auth token from the standard config location. */
-function readAuthToken(): string | undefined {
-  try {
-    const configDir =
-      process.platform === "darwin"
-        ? path.join(os.homedir(), "Library", "Application Support")
-        : process.platform === "win32"
-          ? process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming")
-          : process.env.XDG_CONFIG_HOME ?? path.join(os.homedir(), ".config");
-    const tokenPath = path.join(configDir, "skill", "daemon", "auth.token");
-    return fs.readFileSync(tokenPath, "utf-8").trim();
-  } catch {
-    return undefined;
-  }
-}
-
 function updateConnectionStatus(): void {
   if (!connectionItem) return;
-  if (connected) {
+  if (connection === "connected") {
     connectionItem.text = tr("connect.connected");
     connectionItem.tooltip = tr("connect.connectedTooltip", eventsSent);
     connectionItem.color = undefined;
     connectionItem.backgroundColor = undefined;
   } else {
     connectionItem.text = tr("connect.disconnected");
-    connectionItem.tooltip = tr("connect.disconnectedTooltip");
+    connectionItem.tooltip =
+      connection === "unauthorized" ? tr("connect.unauthorizedTooltip") : tr("connect.disconnectedTooltip");
     connectionItem.color = new vscode.ThemeColor("statusBarItem.warningForeground");
     connectionItem.backgroundColor = new vscode.ThemeColor("statusBarItem.warningBackground");
   }
@@ -81,23 +73,23 @@ export function activate(context: vscode.ExtensionContext): void {
   //     Handlers safely guard their dependencies with `?.`) ───────────────
   context.subscriptions.push(
     vscode.commands.registerCommand("neuroskill.reconnect", async () => {
-      resetDiscoveredPort();
       cachedToken = readAuthToken();
       daemonClient?.setToken(cachedToken);
-      connected = false;
-      updateConnectionStatus();
       const port = await discoverDaemonPort(config);
+      let next: Connection = "disconnected";
       try {
         const headers: Record<string, string> = {};
         if (cachedToken) headers["Authorization"] = `Bearer ${cachedToken}`;
         const resp = await fetch(`http://${config.daemonHost}:${port}/v1/activity/current-window`, {
           headers, signal: AbortSignal.timeout(3000),
         });
-        connected = resp.ok || resp.status === 401;
-      } catch { connected = false; }
-      updateConnectionStatus();
-      if (connected) {
+        next = resp.ok ? "connected" : resp.status === 401 ? "unauthorized" : "disconnected";
+      } catch { next = "disconnected"; }
+      setConnection(next);
+      if (next === "connected") {
         vscode.window.showInformationMessage(tr("connect.success", port));
+      } else if (next === "unauthorized") {
+        vscode.window.showWarningMessage(tr("connect.unauthorized", tokenPath()));
       } else {
         vscode.window.showWarningMessage(tr("connect.failure"));
       }
@@ -246,6 +238,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // ── Shared daemon client ──────────────────────────────────────────────
   daemonClient = new DaemonClient(config, cachedToken);
+  daemonClient.onUnauthorized = () => setConnection("unauthorized");
 
   // ── Human vs AI tracker ───────────────────────────────────────────────
   aiTracker = new AIActivityTracker();
@@ -345,28 +338,38 @@ async function flush(config: Config): Promise<void> {
 }
 
 async function sendBatch(config: Config, events: VscodeEvent[]): Promise<void> {
-  const port = await discoverDaemonPort(config);
-  const url = getDaemonUrl(config, port);
-  if (!cachedToken) cachedToken = readAuthToken();
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (cachedToken) headers["Authorization"] = `Bearer ${cachedToken}`;
-  try {
-    const resp = await fetch(url, {
+  const url = getDaemonUrl(config, await discoverDaemonPort(config));
+  const post = (token: string | undefined) =>
+    fetch(url, {
       method: "POST",
-      headers,
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify(events),
       signal: AbortSignal.timeout(3000),
     });
-    if (resp.ok) {
-      if (!connected) { connected = true; updateConnectionStatus(); }
-      eventsSent += events.length;
-      updateConnectionStatus();
-    } else if (resp.status === 401) {
-      cachedToken = undefined;
-      if (!connected) { connected = true; updateConnectionStatus(); }
+  try {
+    if (!cachedToken) cachedToken = readAuthToken();
+    let resp = await post(cachedToken);
+    if (resp.status === 401) {
+      // The app writes a new token when it starts; pick it up and try once more.
+      const fresh = readAuthToken();
+      if (fresh && fresh !== cachedToken) {
+        cachedToken = fresh;
+        daemonClient?.setToken(fresh);
+        resp = await post(fresh);
+      }
     }
+    if (resp.ok) {
+      eventsSent += events.length;
+      setConnection("connected");
+      updateConnectionStatus();
+      return;
+    }
+    // Refused or failed: keep the events for the next flush.
+    collector?.requeue(events);
+    setConnection(resp.status === 401 ? "unauthorized" : "disconnected");
   } catch {
-    if (connected) { connected = false; resetDiscoveredPort(); updateConnectionStatus(); }
+    collector?.requeue(events);
+    setConnection("disconnected");
   }
 }
 

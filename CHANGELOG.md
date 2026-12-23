@@ -7,10 +7,19 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- A refused token no longer looks connected: on a 401 the extension re-reads the app's token (the app writes a new one when it starts) and retries; if the app still refuses it, the status bar says so and the events are kept and sent once it accepts one (they were dropped). Requests from the sidebar and commands retry the same way. A network failure keeps the events too (the newest 5,000).
+- The token is found where the app writes it, including under `SKILL_DAEMON_CONFIG_ROOT`.
+- The extension activates again: recording its first event recursed until the stack overflowed (`EventCollector.push` called itself instead of queueing), so activation failed and nothing reached the daemon.
+- `npm test` runs on current VS Code: `@vscode/test-electron` 3.1 finds the renamed macOS executable (`Code`, was `Electron`). CI uses Node 22, which it needs.
 - `npm run screenshots` works in this repo: it no longer assumes the old monorepo layout, and `@playwright/test` is a declared dev dependency.
 - README: how to run the daemon for local development (the NeuroSkill app's daemon listens on 18444).
 
+### Added
+- An end-to-end test against a running NeuroSkill daemon: an edit made in VS Code must reach the daemon, every endpoint the extension calls must answer, and the commands must run. Opt-in with `NEUROSKILL_E2E_PORT` (see the README).
+
 ### Changed
+- Speaks of the NeuroSkill app, not a daemon: the app runs its server inside it. The command is "Reconnect to the App", in every language.
+- Talks to the app on port 18444 (or `neuroskill.daemonPort`) without probing; the old dev-daemon port 18445 is gone.
 - TypeScript 6 (`tsconfig.json` lists the `@types` packages explicitly); `serialize-javascript` pinned to a patched version via `overrides`.
 
 ## [0.0.6] — 2026-04-28

@@ -35,9 +35,10 @@ suite("Extension Activation", () => {
 suite("Configuration", () => {
   test("Default settings should have correct values", () => {
     const cfg = vscode.workspace.getConfiguration("neuroskill");
+    // The declared defaults: the live-daemon run's workspace overrides these two.
+    assert.strictEqual(cfg.inspect("daemonPort")?.defaultValue, 0);
+    assert.strictEqual(cfg.inspect("batchIntervalMs")?.defaultValue, 2000);
     assert.strictEqual(cfg.get("enabled"), true);
-    assert.strictEqual(cfg.get("daemonPort"), 0);
-    assert.strictEqual(cfg.get("batchIntervalMs"), 2000);
     assert.strictEqual(cfg.get("focusCodeLens"), true);
     assert.strictEqual(cfg.get("flowShield"), true);
     assert.strictEqual(cfg.get("breakCoach"), true);

@@ -52,38 +52,12 @@ export function getConfig(): Config {
   };
 }
 
-/** Try production port (18444), then dev port (18445). Cache the result. */
-let discoveredPort: number | null = null;
+/** Where the NeuroSkill app serves its API unless SKILL_DAEMON_ADDR moves it. */
+export const APP_PORT = 18444;
 
+/** The configured port, or the app's. */
 export async function discoverDaemonPort(config: Config): Promise<number> {
-  // User explicitly set a port — use it.
-  if (config.daemonPort > 0) return config.daemonPort;
-  // Already discovered.
-  if (discoveredPort) return discoveredPort;
-
-  const candidates = [18444, 18445];
-  for (const port of candidates) {
-    try {
-      const resp = await fetch(`http://${config.daemonHost}:${port}/v1/activity/current-window`, {
-        signal: AbortSignal.timeout(1500),
-      });
-      // Even 401 (unauthorized) means the daemon is there.
-      if (resp.status < 500) {
-        discoveredPort = port;
-        return port;
-      }
-    } catch {
-      // not listening
-    }
-  }
-  // Fallback to production port.
-  discoveredPort = 18444;
-  return 18444;
-}
-
-/** Reset discovered port — called when connection fails to trigger re-discovery. */
-export function resetDiscoveredPort(): void {
-  discoveredPort = null;
+  return config.daemonPort > 0 ? config.daemonPort : APP_PORT;
 }
 
 export function getDaemonUrl(config: Config, port: number): string {

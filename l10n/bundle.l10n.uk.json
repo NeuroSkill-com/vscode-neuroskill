@@ -10,8 +10,8 @@
   "pause.placeholder": "Призупинити відстеження NeuroSkill на…",
   "brain.paused": "$(debug-pause) мозок на паузі",
   "brain.tooltip.paused": "Відстеження NeuroSkill призупинено.",
-  "connect.connectedTooltip": "Підключено до демона | надіслано {0} подій",
-  "connect.disconnectedTooltip": "Не підключено до демона — натисніть, щоб повторити",
+  "connect.connectedTooltip": "Підключено до застосунку NeuroSkill | надіслано {0} подій",
+  "connect.disconnectedTooltip": "Не підключено до застосунку NeuroSkill — натисніть, щоб повторити",
   "fatigue.suggestionAction": "Зробити перерву",
   "fatigue.dismiss": "Закрити",
   "stuck.openCopilot": "Відкрити Copilot Chat",
@@ -20,8 +20,8 @@
   "stuck.dismiss": "Закрити",
   "output.channelName": "NeuroSkill",
   "notify.brainAlert": "Сповіщення мозку",
-  "sidebar.connecting": "Підключення до демона…",
-  "sidebar.disconnected": "Не підключено до демона",
+  "sidebar.connecting": "Підключення до застосунку NeuroSkill…",
+  "sidebar.disconnected": "Не підключено до застосунку NeuroSkill",
   "sidebar.disconnected.hint": "Переконайтеся, що додаток NeuroSkill запущено.",
   "sidebar.inFlow": "У потоці ({0} хв)",
   "sidebar.focusScore": "Фокус: {0}/100",
@@ -65,5 +65,8 @@
   "validation.action.snoozeDesc": "Не питати знову протягом 30 хвилин",
   "validation.action.disableToday": "Не питати більше сьогодні",
   "validation.action.disablePerm": "Зупинити ці запити",
-  "validation.action.disabledPermAck": "Запити {0} вимкнено. Увімкніть знову в налаштуваннях перевірки NeuroSkill."
+  "validation.action.disabledPermAck": "Запити {0} вимкнено. Увімкніть знову в налаштуваннях перевірки NeuroSkill.",
+  "connect.unauthorizedTooltip": "Застосунок NeuroSkill відхилив токен — натисніть, щоб повторити",
+  "connect.unauthorized": "NeuroSkill: застосунок відхилив токен з {0}. Перезапустіть застосунок NeuroSkill і підключіться знову.",
+  "output.tokenRejected": "Застосунок NeuroSkill відхилив токен з {0}; події зберігаються, доки він не прийме токен."
 }

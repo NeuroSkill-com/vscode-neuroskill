@@ -151,7 +151,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
   private async _fetchHeatmap(): Promise<{ points: { ts: number; focus: number; file?: string }[] } | null> {
     if (!this._client) return null;
     const now = Math.floor(Date.now() / 1000);
-    const dayStart = now - (now % 86400); // UTC midnight
+    const midnight = new Date();
+    midnight.setHours(0, 0, 0, 0);
+    const dayStart = Math.floor(midnight.getTime() / 1000); // local midnight
 
     const [eegData, timeline] = await Promise.allSettled([
       this._client.post<EegPoint[]>("/brain/eeg-range", { from: dayStart, to: now, maxPoints: 120 }),
@@ -166,7 +168,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
       let focus = 0;
       try {
         const m = typeof p.metrics === "string" ? JSON.parse(p.metrics) : p.metrics;
-        focus = m.bar ?? m.focus ?? 0;
+        // `focus` is the 0–100 score; `bar` is a band-power ratio, not a score.
+        focus = m.focus ?? 0;
       } catch { /* ignore */ }
 
       // Find closest timeline event for file label.
@@ -357,26 +360,22 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
       return `<stop offset="${pct}%" stop-color="${color}"/>`;
     }).join("");
 
-    // Hour labels.
-    const hours: string[] = [];
-    for (let h = 0; h < 24; h += 3) {
-      const ts = minTs + (h / 24) * range;
-      if (ts >= minTs && ts <= maxTs) {
-        const x = padding + ((ts - minTs) / range) * (width - padding * 2);
-        hours.push(`<text x="${x.toFixed(0)}" y="${height + 10}" class="hour-label">${h}:00</text>`);
-      }
-    }
+    // Clock times across what was recorded: the start, the end and two between.
+    const clock = (ts: number) =>
+      new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const ticks = range > 1 ? [0, 1 / 3, 2 / 3, 1] : [0];
+    const labels = ticks.map((t) => `<span>${clock(minTs + t * range)}</span>`).join("");
 
     return `
     <details class="section" open>
       <summary class="section-title">${tr("sidebar.section.focusTimeline")}</summary>
-      <svg width="100%" height="${height + 14}" class="heatmap" viewBox="0 0 ${width} ${height + 14}" preserveAspectRatio="none">
+      <svg width="100%" height="${height}" class="heatmap" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">
         <defs>
-          <linearGradient id="hg" x1="0%" y1="0%" x2="100%" y2="0%">${gradStops}</linearGradient>
+          <linearGradient id="hg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${width}" y2="0">${gradStops}</linearGradient>
         </defs>
-        <path d="${pathParts}" fill="none" stroke="url(#hg)" stroke-width="2" stroke-linecap="round"/>
-        ${hours.join("")}
+        <path d="${pathParts}" fill="none" stroke="url(#hg)" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
       </svg>
+      <div class="hour-labels">${labels}</div>
     </details>`;
   }
 
@@ -601,9 +600,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
 
       /* Heatmap */
       .heatmap { display: block; margin: 8px 0; max-width: 100%; }
-      .hour-label {
-        font-size: 9px; fill: var(--vscode-descriptionForeground);
-        text-anchor: middle;
+      .hour-labels {
+        display: flex; justify-content: space-between;
+        font-size: 9px; color: var(--vscode-descriptionForeground);
       }
 
       /* Flow triggers */
