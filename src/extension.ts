@@ -5,7 +5,10 @@ import { EventCollector, type VscodeEvent } from "./events";
 import { BrainMonitor } from "./brain";
 import { DaemonClient } from "./daemon-client";
 import { AIActivityTracker } from "./ai-tracker";
-import { SidebarProvider } from "./sidebar";
+import { FILE_WINDOW_DAYS, type FileStats, SidebarProvider, formatDuration } from "./sidebar";
+import { ChatViewProvider } from "./chat/view";
+import { FixWithChat, diagnosticPrompt } from "./chat/editor";
+import { NeuroSkillCompletions, learnOnSave } from "./completion";
 import { FocusCodeLensProvider } from "./codelens-provider";
 import { PauseState } from "./pause-state";
 import { getOutputChannel, log, disposeOutput } from "./output";
@@ -22,6 +25,17 @@ let cachedToken: string | undefined;
 type Connection = "connected" | "disconnected" | "unauthorized";
 let connection: Connection = "disconnected";
 let eventsSent = 0;
+
+/** A command's answer: in the sidebar, which stays; a notification without it. */
+async function showResult(title: string, lines: string[], warning = false): Promise<void> {
+  if (sidebarProvider) {
+    await sidebarProvider.showResult(title, lines, warning);
+    return;
+  }
+  const text = `${title}: ${lines.join(" · ")}`;
+  if (warning) vscode.window.showWarningMessage(text);
+  else vscode.window.showInformationMessage(text);
+}
 
 function setConnection(next: Connection): void {
   if (next === connection) return;
@@ -46,7 +60,8 @@ function updateConnectionStatus(): void {
     connectionItem.color = undefined;
     connectionItem.backgroundColor = undefined;
   } else {
-    connectionItem.text = tr("connect.disconnected");
+    // Says why, not only that it is not connected.
+    connectionItem.text = connection === "unauthorized" ? tr("connect.unauthorizedShort") : tr("connect.notRunningShort");
     connectionItem.tooltip =
       connection === "unauthorized" ? tr("connect.unauthorizedTooltip") : tr("connect.disconnectedTooltip");
     connectionItem.color = new vscode.ThemeColor("statusBarItem.warningForeground");
@@ -107,15 +122,15 @@ export function activate(context: vscode.ExtensionContext): void {
         const a = fatigue.status === "fulfilled" ? fatigue.value : null;
         const s = streak.status === "fulfilled" ? streak.value : null;
         const lines: string[] = [];
-        if (f?.in_flow) lines.push(`$(flame) IN FLOW for ${Math.floor(f.duration_secs / 60)}m`);
-        else if (f) lines.push(`Focus score: ${f.score?.toFixed(0) ?? "?"}/100`);
-        if (a?.fatigued) lines.push(`$(warning) Fatigued — ${a.suggestion}`);
-        else lines.push("Energy: stable");
-        if (s?.current_streak_days > 0) lines.push(`$(zap) ${s.current_streak_days}-day deep work streak`);
-        lines.push(`Today: ${s?.today_deep_mins ?? 0}m deep work`);
+        if (f?.in_flow) lines.push(tr("status.inFlow", Math.floor(f.duration_secs / 60)));
+        else if (f) lines.push(tr("status.focus", f.score?.toFixed(0) ?? "?"));
+        if (a?.fatigued) lines.push(tr("status.fatigued", a.suggestion ?? ""));
+        else lines.push(tr("status.energyStable"));
+        if (s?.current_streak_days > 0) lines.push(tr("status.streak", s.current_streak_days));
+        lines.push(tr("status.today", s?.today_deep_mins ?? 0));
         const aiRatio = aiTracker?.getOverallAIRatio() ?? 0;
-        if (aiRatio > 0.01) lines.push(`Human: ${((1 - aiRatio) * 100).toFixed(0)}% | AI: ${(aiRatio * 100).toFixed(0)}%`);
-        vscode.window.showInformationMessage(lines.join("  |  "));
+        if (aiRatio > 0.01) lines.push(tr("status.humanAi", ((1 - aiRatio) * 100).toFixed(0), (aiRatio * 100).toFixed(0)));
+        await showResult(tr("status.title"), lines);
       } catch (err) {
         log.error("brain status fetch failed", err);
         vscode.window.showWarningMessage(tr("report.statusFailed"));
@@ -129,16 +144,14 @@ export function activate(context: vscode.ExtensionContext): void {
       try {
         const report = await daemonClient.post<any>("/brain/daily-report", { dayStart: todayStart });
         if (!report?.periods?.length) {
-          vscode.window.showInformationMessage(tr("report.empty"));
+          await showResult(tr("report.title"), [tr("report.empty")]);
           return;
         }
-        const lines = report.periods.map((p: any) =>
-          `${p.period}: focus ${p.avg_focus?.toFixed(0) ?? "?"}  |  ${p.files_touched} files  |  ${p.churn} lines`
+        const lines: string[] = report.periods.map((p: any) =>
+          tr("report.line", p.period, p.avg_focus?.toFixed(0) ?? "?", p.files_touched, p.churn),
         );
-        lines.push(
-          `\n${tr("report.bestPeriod", report.best_period, report.productivity_score?.toFixed(0))}`,
-        );
-        vscode.window.showInformationMessage(`${tr("report.title")}\n${lines.join("\n")}`);
+        lines.push(tr("report.bestPeriod", report.best_period, report.productivity_score?.toFixed(0)));
+        await showResult(tr("report.title"), lines);
       } catch (err) {
         log.error("daily report fetch failed", err);
         vscode.window.showWarningMessage(tr("report.fetchFailed"));
@@ -150,13 +163,9 @@ export function activate(context: vscode.ExtensionContext): void {
       try {
         const result = await daemonClient.post<any>("/brain/struggle-predict", { windowSecs: 600 });
         if (result?.struggling) {
-          vscode.window.showWarningMessage(
-            tr("stuck.warning", result.score?.toFixed(0), result.suggestion),
-          );
+          await showResult(tr("stuck.title"), [tr("stuck.warning", result.score?.toFixed(0), result.suggestion)], true);
         } else {
-          vscode.window.showInformationMessage(
-            tr("stuck.fine", result?.score?.toFixed(0) ?? 0),
-          );
+          await showResult(tr("stuck.title"), [tr("stuck.fine", result?.score?.toFixed(0) ?? 0)]);
         }
       } catch (err) {
         log.error("struggle check failed", err);
@@ -172,13 +181,47 @@ export function activate(context: vscode.ExtensionContext): void {
         const best = (result?.best_hours ?? []).map((h: number) => `${h}:00`).join(", ");
         const worst = (result?.worst_hours ?? []).map((h: number) => `${h}:00`).join(", ");
         const noData = tr("best.notEnoughData");
-        vscode.window.showInformationMessage(
-          tr("best.message", best || noData, worst || "n/a"),
-        );
+        await showResult(tr("best.title"), [tr("best.message", best || noData, worst || "n/a")]);
       } catch (err) {
         log.error("optimal hours fetch failed", err);
         vscode.window.showWarningMessage(tr("best.fetchFailed"));
       }
+    }),
+
+    vscode.commands.registerCommand("neuroskill.analyzeFile", async () => {
+      const doc = vscode.window.activeTextEditor?.document;
+      if (!daemonClient || !doc || doc.uri.scheme !== "file") {
+        await showResult(tr("analyze.titleNone"), [tr("sidebar.file.noFile")]);
+        return;
+      }
+      const since = Math.floor(Date.now() / 1000) - FILE_WINDOW_DAYS * 86_400;
+      const s = await daemonClient.post<FileStats>("/brain/file-stats", { path: doc.uri.fsPath, since });
+      const name = doc.uri.fsPath.split(/[\\/]/).pop() ?? doc.uri.fsPath;
+      const title = tr("analyze.title", name, FILE_WINDOW_DAYS);
+      if (!s || s.sessions === 0) {
+        await showResult(title, [tr("sidebar.file.none", FILE_WINDOW_DAYS)]);
+        return;
+      }
+      const lines = [tr("sidebar.file.time", formatDuration(s.total_secs), s.sessions)];
+      if (s.avg_focus != null && s.overall_focus != null) {
+        const d = s.avg_focus - s.overall_focus;
+        lines.push(tr("sidebar.file.focus", s.avg_focus.toFixed(0), s.overall_focus.toFixed(0), `${d >= 0 ? "+" : ""}${d.toFixed(0)}`));
+      } else if (s.avg_focus != null) {
+        lines.push(tr("sidebar.file.focusNoAvg", s.avg_focus.toFixed(0)));
+      } else {
+        lines.push(tr("sidebar.file.noEeg"));
+      }
+      if (s.avg_mood != null) lines.push(tr("analyze.mood", s.avg_mood.toFixed(0)));
+      lines.push(tr("sidebar.file.edits", s.lines_added, s.lines_removed, s.undos));
+      if (s.ai_shown + s.ai_accepted > 0) lines.push(tr("sidebar.file.ai", s.ai_accepted, Math.max(s.ai_shown, s.ai_accepted)));
+      for (const d of s.by_day) {
+        const date = new Date(d.day_start * 1000).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+        lines.push(d.avg_focus == null
+          ? tr("sidebar.file.dayNoFocus", date, formatDuration(d.secs))
+          : tr("sidebar.file.day", date, formatDuration(d.secs), d.avg_focus.toFixed(0)));
+      }
+      if (s.last_seen) lines.push(tr("analyze.lastSeen", new Date(s.last_seen * 1000).toLocaleString()));
+      await showResult(title, lines);
     }),
 
     vscode.commands.registerCommand("neuroskill.showFilesNeedingReview", () => {
@@ -252,11 +295,46 @@ export function activate(context: vscode.ExtensionContext): void {
   updateConnectionStatus();
 
   // ── Sidebar brain panel ────────────────────────────────────────────────
-  sidebarProvider = new SidebarProvider(context.extensionUri);
+  sidebarProvider = new SidebarProvider(context.extensionUri, context.globalState);
+  if (pauseState) sidebarProvider.setPauseState(pauseState);
   sidebarProvider.setClient(daemonClient);
   sidebarProvider.setAITracker(aiTracker);
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(SidebarProvider.viewType, sidebarProvider),
+  );
+
+  // ── Chat (secondary side bar, on the right) ───────────────────────────
+  const chat = new ChatViewProvider(context.extensionUri, daemonClient, context.globalState, context.workspaceState);
+  context.subscriptions.push(
+    chat,
+    vscode.window.registerWebviewViewProvider(ChatViewProvider.viewType, chat, {
+      webviewOptions: { retainContextWhenHidden: true },
+    }),
+    vscode.commands.registerCommand("neuroskill.openChat", () =>
+      vscode.commands.executeCommand(`${ChatViewProvider.viewType}.focus`),
+    ),
+    vscode.commands.registerCommand("neuroskill.newChat", () => chat.newChat()),
+    vscode.commands.registerCommand("neuroskill.chat.history", () => chat.showHistory()),
+    vscode.commands.registerCommand("neuroskill.chat.compact", () => chat.compact()),
+    // Focus the chat with the selection attached, to type a question about it.
+    vscode.commands.registerCommand("neuroskill.askAboutSelection", () => chat.focusWithContext()),
+    vscode.commands.registerCommand("neuroskill.chat.explain", () => chat.act("explain")),
+    vscode.commands.registerCommand("neuroskill.chat.fix", () => chat.act("fix")),
+    vscode.commands.registerCommand("neuroskill.chat.tests", () => chat.act("tests")),
+    vscode.commands.registerCommand("neuroskill.chat.docs", () => chat.act("docs")),
+    vscode.commands.registerCommand(
+      "neuroskill.chat.fixDiagnostic",
+      async (uri: vscode.Uri, range: vscode.Range, message: string) => {
+        const doc = await vscode.workspace.openTextDocument(uri);
+        await chat.ask(diagnosticPrompt(doc, range, message));
+      },
+    ),
+    vscode.languages.registerCodeActionsProvider({ scheme: "file" }, new FixWithChat(), {
+      providedCodeActionKinds: FixWithChat.kinds,
+    }),
+    // Ghost text from the same local model, as you type.
+    vscode.languages.registerInlineCompletionItemProvider({ pattern: "**" }, new NeuroSkillCompletions(daemonClient)),
+    learnOnSave(daemonClient),
   );
 
   // ── Event collector ───────────────────────────────────────────────────
@@ -332,6 +410,7 @@ async function flush(config: Config): Promise<void> {
     collector.drain(); // discard while paused
     return;
   }
+  collector.reportDwell();
   const events = collector.drain();
   if (events.length === 0) return;
   await sendBatch(config, events);

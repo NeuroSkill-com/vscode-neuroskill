@@ -35,7 +35,9 @@ async function main() {
     await runTests({
       extensionDevelopmentPath,
       extensionTestsPath,
-      extensionTestsEnv: e2ePort ? { NEUROSKILL_E2E_PORT: e2ePort } : undefined,
+      extensionTestsEnv: e2ePort
+        ? { NEUROSKILL_E2E_PORT: e2ePort, ...(process.env.NEUROSKILL_E2E_LLM ? { NEUROSKILL_E2E_LLM: "1" } : {}) }
+        : undefined,
       launchArgs: [
         ...(workspace ? [workspace] : []),
         "--disable-extensions",  // disable other extensions to isolate tests

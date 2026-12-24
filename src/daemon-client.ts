@@ -36,6 +36,26 @@ export class DaemonClient {
     return this._fetch<T>(path, body, "PATCH");
   }
 
+  /** POST JSON and return the raw response (for streams); the token is
+   *  re-read and the request retried once on a 401, as for the others. */
+  async stream(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
+    const send = async () => {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (this._token) headers["Authorization"] = `Bearer ${this._token}`;
+      return fetch(`${await this.baseUrl()}${path}`, { method: "POST", headers, body: JSON.stringify(body), signal });
+    };
+    let resp = await send();
+    if (resp.status === 401) {
+      const fresh = readAuthToken();
+      if (fresh && fresh !== this._token) {
+        this._token = fresh;
+        resp = await send();
+      }
+      if (resp.status === 401) this.onUnauthorized?.();
+    }
+    return resp;
+  }
+
   /** Build the base URL (re-discovers port each call if needed). */
   async baseUrl(): Promise<string> {
     const port = await discoverDaemonPort(this.config);

@@ -90,6 +90,7 @@ export class EventCollector implements vscode.Disposable {
   private _diagSnapshots = new Map<string, { errors: number; firstSeen: number }>();
   // File dwell: track focus time.
   private _currentFocus: { path: string; ts: number; editCount: number } | null = null;
+  private _lastDwellReport = 0;
   // Typing velocity: character accumulator.
   private _recentChars: { ts: number; chars: number }[] = [];
   private _recentBackspaces = 0;
@@ -765,6 +766,18 @@ export class EventCollector implements vscode.Disposable {
       }
       this.pendingEdits.clear();
     }, 500);
+  }
+
+  /** The file in front's time so far, every 30 s while VS Code has the focus:
+   *  the app keeps the longest it is told, so the time counts before a switch. */
+  reportDwell(now = Date.now()): void {
+    const f = this._currentFocus;
+    if (!f || !vscode.window.state.focused || now - this._lastDwellReport < 30_000) return;
+    const dwell = Math.floor((now - f.ts) / 1000);
+    if (dwell <= 5) return;
+    this._lastDwellReport = now;
+    const editTime = Math.min(dwell, f.editCount * 3);
+    this.push({ type: "file_dwell", path: f.path, dwell_secs: dwell, write_secs: editTime, read_secs: Math.max(0, dwell - editTime) });
   }
 
   /** Put back events that could not be sent, ahead of newer ones. While the

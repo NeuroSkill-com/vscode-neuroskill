@@ -72,6 +72,13 @@
           "title": "NeuroSkill",
           "icon": "media/brain.svg"
         }
+      ],
+      "secondarySidebar": [
+        {
+          "id": "neuroskill-chat",
+          "title": "%chat.container%",
+          "icon": "media/chat.svg"
+        }
       ]
     },
     "views": {
@@ -80,6 +87,13 @@
           "type": "webview",
           "id": "neuroskill.sidebar",
           "name": "Brain State"
+        }
+      ],
+      "neuroskill-chat": [
+        {
+          "type": "webview",
+          "id": "neuroskill.chat",
+          "name": "%chat.view%"
         }
       ]
     },
@@ -99,6 +113,10 @@
       {
         "command": "neuroskill.amIStuck",
         "title": "%cmd.amIStuck%"
+      },
+      {
+        "command": "neuroskill.analyzeFile",
+        "title": "%cmd.analyzeFile%"
       },
       {
         "command": "neuroskill.bestTimeToCode",
@@ -139,6 +157,55 @@
       {
         "command": "neuroskill.checkValidationPrompt",
         "title": "%cmd.checkValidationPrompt%"
+      },
+      {
+        "command": "neuroskill.openChat",
+        "title": "%cmd.openChat%"
+      },
+      {
+        "command": "neuroskill.newChat",
+        "title": "%cmd.newChat%"
+      },
+      {
+        "command": "neuroskill.chat.history",
+        "title": "%cmd.chatHistory%",
+        "icon": "$(history)"
+      },
+      {
+        "command": "neuroskill.chat.compact",
+        "title": "%cmd.chatCompact%"
+      },
+      {
+        "command": "neuroskill.askAboutSelection",
+        "title": "%cmd.askAboutSelection%"
+      },
+      {
+        "command": "neuroskill.chat.explain",
+        "title": "%cmd.chatExplain%"
+      },
+      {
+        "command": "neuroskill.chat.fix",
+        "title": "%cmd.chatFix%"
+      },
+      {
+        "command": "neuroskill.chat.tests",
+        "title": "%cmd.chatTests%"
+      },
+      {
+        "command": "neuroskill.chat.docs",
+        "title": "%cmd.chatDocs%"
+      },
+      {
+        "command": "neuroskill.chat.fixDiagnostic",
+        "title": "%cmd.chatFixDiagnostic%"
+      },
+      {
+        "command": "neuroskill.chat.keepAll",
+        "title": "%cmd.chatKeepAll%"
+      },
+      {
+        "command": "neuroskill.chat.undoAll",
+        "title": "%cmd.chatUndoAll%"
       }
     ],
     "configuration": {
@@ -259,9 +326,158 @@
             "**/__pycache__/**"
           ],
           "description": "%cfg.excludePaths%"
+        },
+        "neuroskill.chat.maxRounds": {
+          "type": "number",
+          "default": 8,
+          "minimum": 1,
+          "maximum": 30,
+          "description": "%cfg.chat.maxRounds%"
+        },
+        "neuroskill.chat.maxTokens": {
+          "type": "number",
+          "default": 1024,
+          "minimum": 64,
+          "maximum": 8192,
+          "description": "%cfg.chat.maxTokens%"
+        },
+        "neuroskill.chat.temperature": {
+          "type": "number",
+          "default": 0.2,
+          "minimum": 0,
+          "maximum": 2,
+          "description": "%cfg.chat.temperature%"
+        },
+        "neuroskill.chat.instructions": {
+          "type": "string",
+          "default": "",
+          "editPresentation": "multilineText",
+          "description": "%cfg.chat.instructions%"
+        },
+        "neuroskill.chat.autoApprove": {
+          "type": "boolean",
+          "default": false,
+          "description": "%cfg.chat.autoApprove%"
+        },
+        "neuroskill.completions.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.completions.enabled%"
+        },
+        "neuroskill.completions.delayMs": {
+          "type": "number",
+          "default": 40,
+          "minimum": 0,
+          "maximum": 3000,
+          "description": "%cfg.completions.delayMs%"
+        },
+        "neuroskill.completions.model": {
+          "type": "boolean",
+          "default": false,
+          "description": "%cfg.completions.model%"
+        },
+        "neuroskill.chat.edits": {
+          "type": "string",
+          "enum": [
+            "review",
+            "ask"
+          ],
+          "default": "review",
+          "enumDescriptions": [
+            "%cfg.chat.edits.review%",
+            "%cfg.chat.edits.ask%"
+          ],
+          "description": "%cfg.chat.edits%"
+        },
+        "neuroskill.chat.model": {
+          "type": "string",
+          "default": "",
+          "description": "%cfg.chat.model%"
         }
       }
-    }
+    },
+    "menus": {
+      "editor/context": [
+        {
+          "submenu": "neuroskill.editor",
+          "group": "neuroskill@1"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "neuroskill.chat.history",
+          "when": "view == neuroskill.chat",
+          "group": "navigation"
+        },
+        {
+          "command": "neuroskill.newChat",
+          "when": "view == neuroskill.chat",
+          "group": "navigation"
+        }
+      ],
+      "neuroskill.editor": [
+        {
+          "command": "neuroskill.askAboutSelection",
+          "group": "1_ask@1"
+        },
+        {
+          "command": "neuroskill.chat.explain",
+          "when": "editorHasSelection",
+          "group": "2_act@1"
+        },
+        {
+          "command": "neuroskill.chat.fix",
+          "when": "editorHasSelection",
+          "group": "2_act@2"
+        },
+        {
+          "command": "neuroskill.chat.tests",
+          "when": "editorHasSelection",
+          "group": "2_act@3"
+        },
+        {
+          "command": "neuroskill.chat.docs",
+          "when": "editorHasSelection",
+          "group": "2_act@4"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "neuroskill.chat.fixDiagnostic",
+          "when": "false"
+        },
+        {
+          "command": "neuroskill.chat.explain",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "neuroskill.chat.fix",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "neuroskill.chat.tests",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "neuroskill.chat.docs",
+          "when": "editorHasSelection"
+        }
+      ]
+    },
+    "submenus": [
+      {
+        "id": "neuroskill.editor",
+        "label": "%menu.editor%"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "neuroskill.askAboutSelection",
+        "key": "ctrl+alt+i",
+        "mac": "ctrl+cmd+i",
+        "when": "editorTextFocus && !github.copilot.activated"
+      }
+    ]
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
