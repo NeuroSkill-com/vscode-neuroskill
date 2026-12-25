@@ -263,5 +263,6 @@
   "chat.session.turns": "{0} questions",
   "chat.session.today": "Aujourd’hui",
   "chat.session.yesterday": "Hier",
-  "chat.session.thisWeek": "Cette semaine"
+  "chat.session.thisWeek": "Cette semaine",
+  "chat.session.oneTurn": "1 question"
 }

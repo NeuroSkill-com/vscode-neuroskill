@@ -263,5 +263,6 @@
   "chat.session.turns": "{0} 个问题",
   "chat.session.today": "今天",
   "chat.session.yesterday": "昨天",
-  "chat.session.thisWeek": "本周"
+  "chat.session.thisWeek": "本周",
+  "chat.session.oneTurn": "1 个问题"
 }

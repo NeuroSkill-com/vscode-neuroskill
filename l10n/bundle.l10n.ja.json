@@ -263,5 +263,6 @@
   "chat.session.turns": "{0} 件の質問",
   "chat.session.today": "今日",
   "chat.session.yesterday": "昨日",
-  "chat.session.thisWeek": "今週"
+  "chat.session.thisWeek": "今週",
+  "chat.session.oneTurn": "1 件の質問"
 }

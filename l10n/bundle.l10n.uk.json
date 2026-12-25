@@ -241,5 +241,6 @@
   "chat.session.turns": "{0} запитань",
   "chat.session.today": "Сьогодні",
   "chat.session.yesterday": "Учора",
-  "chat.session.thisWeek": "Цього тижня"
+  "chat.session.thisWeek": "Цього тижня",
+  "chat.session.oneTurn": "1 запитання"
 }

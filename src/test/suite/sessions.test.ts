@@ -153,3 +153,37 @@ suite("Chat context compression", () => {
     assert.ok(agent.messages[3].content.includes("left out to save context"));
   });
 });
+
+suite("The code around the cursor, with no outline", () => {
+  test("the top-level item it is in, with its doc comment", async () => {
+    const { enclosingBlock } = await import("../../chat/editor");
+    const src = [
+      "use std::sync::Arc;", // 0
+      "",
+      "/// Extract.", // 2
+      "fn a() {", // 3
+      "    x();",
+      "}", // 5
+      "",
+      "/// Generate.", // 7
+      "#[inline]", // 8
+      "fn b(s: &str) {", // 9
+      "    let t = 1;", // 10
+      "    t",
+      "}", // 12
+      "",
+      "fn c() {}", // 14
+    ];
+    const at = (n: number) => enclosingBlock((i) => src[i], src.length, n);
+    assert.deepStrictEqual(at(9), [7, 12]);
+    assert.deepStrictEqual(at(10), [7, 12]);
+    assert.deepStrictEqual(at(4), [2, 5]);
+    assert.deepStrictEqual(at(14), [14, 14]);
+  });
+
+  test("python: an item ends where the next begins", async () => {
+    const { enclosingBlock } = await import("../../chat/editor");
+    const src = ["import os", "", "def f(x):", "    y = x", "    return y", "", "", "def g():", "    pass"];
+    assert.deepStrictEqual(enclosingBlock((i) => src[i], src.length, 3), [2, 4]);
+  });
+});

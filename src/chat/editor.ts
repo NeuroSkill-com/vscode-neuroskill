@@ -149,7 +149,12 @@ export class EditorContext implements vscode.Disposable {
         name = inner.name;
       }
     } catch {
-      // no outline for this language: the lines near it
+      // no outline for this language
+    }
+    if (!name) {
+      // No outline: the top-level item around it, by its indentation.
+      const block = enclosingBlock((i) => doc.lineAt(i).text, doc.lineCount, line);
+      if (block) [from, to] = block;
     }
     const code = doc.getText(new vscode.Range(from, 0, to, doc.lineAt(to).text.length));
     const file = vscode.workspace.asRelativePath(doc.uri);
@@ -179,6 +184,38 @@ export class EditorContext implements vscode.Disposable {
     if (this._timer) clearTimeout(this._timer);
     this._timer = setTimeout(this._onChange, 150);
   }
+}
+
+/**
+ * The top-level item (a function, a type…) around line `at`, by
+ * indentation: up to the unindented line it starts at (with the comments
+ * and attributes above it), down to its unindented closing line — or
+ * `undefined` if the file is not laid out so (then the lines near it).
+ */
+export function enclosingBlock(line: (i: number) => string, count: number, at: number): [number, number] | undefined {
+  const top = (t: string) => /^\S/.test(t) && !/^[}\])]/.test(t) && !/^(\/\/|#|\*|\/\*|--|@)/.test(t);
+  let start = at;
+  while (start > 0 && !top(line(start))) start--;
+  if (!top(line(start))) return undefined;
+  let end = start;
+  for (let i = start + 1; i < count && i < start + 400; i++) {
+    const t = line(i);
+    if (/^[}\])]/.test(t)) {
+      end = i;
+      break;
+    }
+    if (top(t)) {
+      // The next item: this one ended at its last line of code.
+      end = i - 1;
+      while (end > start && !line(end).trim()) end--;
+      break;
+    }
+    end = i;
+  }
+  if (end < at) return undefined;
+  // Its doc comments and attributes.
+  while (start > 0 && /^(\/\/\/|\/\/!|#\[|@|\s*\*|\/\*\*)/.test(line(start - 1))) start--;
+  return [start, end];
 }
 
 /** The deepest function, method or type around `line` in an outline. */

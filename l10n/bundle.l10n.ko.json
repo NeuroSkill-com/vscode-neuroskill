@@ -233,5 +233,6 @@
   "chat.session.turns": "{0}개 질문",
   "chat.session.today": "오늘",
   "chat.session.yesterday": "어제",
-  "chat.session.thisWeek": "이번 주"
+  "chat.session.thisWeek": "이번 주",
+  "chat.session.oneTurn": "질문 1개"
 }

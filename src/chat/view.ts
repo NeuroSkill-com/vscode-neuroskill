@@ -137,7 +137,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
   private _postUsage(): void {
     const agent = this._agent ?? this._newAgent();
     const u = agent.usage(this._agentOptions());
-    this._post({ type: "usage", used: u.used, total: u.total, known: Boolean(this._nCtx) });
+    // (shown once there is a conversation: the prompt and tools alone are no news)
+    const talked = agent.messages.some((m) => m.role === "user");
+    this._post({ type: "usage", used: talked ? u.used : 0, total: u.total, known: Boolean(this._nCtx) });
   }
 
   /** Shows session `id` (saving the one shown first). */
@@ -179,7 +181,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
         items.push({
           id: m.id,
           label: `${m.id === current ? "$(comment-discussion) " : ""}${m.parent ? "$(git-branch) " : ""}${m.title || "…"}`,
-          description: `${tr("chat.session.turns", m.turns)} · ${timeOf(m.updated)}`,
+          description: `${m.turns === 1 ? tr("chat.session.oneTurn") : tr("chat.session.turns", m.turns)} · ${timeOf(m.updated)}`,
           detail: m.parent ? tr("chat.session.branchOf", m.parent.title) : undefined,
           buttons: [rename, del],
         });
@@ -279,7 +281,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
       this._session = branch;
       this._restore();
       if (mode === "edit") this._post({ type: "setInput", text: u.text });
-      else await this._run(question, u.text, u.chips);
+      // (sampled more freely: the same settings give the same answer)
+      else await this._run(question, u.text, u.chips, { temperature: 0.8 });
       return;
     }
     // After an answer: up to the next question (or the end).
@@ -508,7 +511,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
   }
 
   /** Asks `question` (the text with its context) in the session shown, recording it. */
-  private async _run(question: string, text: string, chips: SentChip[]): Promise<void> {
+  private async _run(question: string, text: string, chips: SentChip[], tweak?: Partial<AgentOptions>): Promise<void> {
     this._agent ??= this._newAgent();
     if (this._agent.busy) return;
     const cfg = vscode.workspace.getConfiguration("neuroskill.chat");
@@ -631,7 +634,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
       compressed: (info) => this._compressed(info),
     };
     try {
-      await this._agent.send(question, events, this._agentOptions());
+      await this._agent.send(question, events, { ...this._agentOptions(), ...tweak });
     } catch (err) {
       events.messageEnd();
       const why = err instanceof Error ? err.message : String(err);
@@ -712,7 +715,6 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
   <span id="status" role="status" aria-live="polite"></span>
   <button id="start" class="small" hidden>${escapeHtml(tr("chat.startModel"))}</button>
   <button id="usage" class="ghost" hidden></button>
-  <button id="history" class="ghost icon" title="${escapeHtml(tr("chat.session.history"))}" aria-label="${escapeHtml(tr("chat.session.history"))}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M8 1.5A6.5 6.5 0 1 1 1.5 8H3a5 5 0 1 0 1.46-3.54L6 6H2V2l1.4 1.4A6.48 6.48 0 0 1 8 1.5Zm.75 3V7.7l2.4 1.4-.75 1.3L7.25 8.6V4.5h1.5Z"/></svg></button>
   <button id="new" class="small" title="${escapeHtml(tr("chat.new"))}" aria-label="${escapeHtml(tr("chat.new"))}">＋</button>
 </header>
 <div id="branchbar" hidden></div>
@@ -1234,7 +1236,6 @@ log.addEventListener("click", (e) => {
   if (u) vscode.postMessage({ type: "openUrl", path: u.dataset.href });
 });
 $("new").onclick = () => vscode.postMessage({ type: "new" });
-$("history").onclick = () => vscode.postMessage({ type: "history" });
 $("usage").onclick = () => vscode.postMessage({ type: "compact" });
 $("start").onclick = () => vscode.postMessage({ type: "startModel" });
 vscode.postMessage({ type: "ready" });

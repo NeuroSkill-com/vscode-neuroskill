@@ -236,5 +236,6 @@
   "chat.session.turns": "{0} שאלות",
   "chat.session.today": "היום",
   "chat.session.yesterday": "אתמול",
-  "chat.session.thisWeek": "השבוע"
+  "chat.session.thisWeek": "השבוע",
+  "chat.session.oneTurn": "שאלה אחת"
 }
